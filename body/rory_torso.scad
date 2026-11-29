@@ -7,8 +7,9 @@
 //   ->  back panel with Rory's two USB-C charging ports.
 // Underneath the battery: two USB-C extension cables (male ends in the head and
 // the camera board, female ends sticking out through the back panel).
-// On top: open, so the head's collar and its two legs slide down into the body;
-// the back panel's two upper screws go into the head's legs and lock it on.
+// On top: open. The head slides on from the back like a drawer: two L-shaped
+// runners under it hook under ledges in the side walls, and the back panel's
+// two upper screws go into the runners and lock it on.
 //
 // Parts (pick one, render with F6, export STL):
 //   part = "shell"    the body                         almond yellow
@@ -72,16 +73,19 @@ lens_x = 0;                                 // camera left/right of center (0 = 
 head_D = 35.5;                             // head depth incl. back plate
 head_y = -(head_D - D) / 2;                // where the head's front is, in body coords
 socket_y0 = head_y + 2.7;                  // socket front (the head's collar starts 3 mm behind its face)
-// "drawer" T-slots for the head's runners, inside the top of each side wall
-slot_block = [13.5, 18.9];                 // block: inner x edge, front y (it runs to the back and up to the rim)
-slot_foot = [14.3, 19.7, 42.8, 46.3];      // foot channel: x from, x to, z from, z to
-slot_neck = [15.7, 18.3];                  // neck channel (open to the top)
-slot_y0 = 19.9;                            // channels start here (the 1 mm in front is the stop)
-upper_screw = [17.0, 44.55];               // the back panel's upper screws go into the runners' feet here
+// "drawer" for the head: its two L-shaped runners hook outward under a ledge
+// at the top of each side wall. Everything stays out of the path the camera
+// board and holder take when they slide in from the back (|x| < 18.9, below z 45.9).
+ledge = [18.0, 46.0, 18.9];                // ledge: inner x edge, underside z, front y (runs to the back, up to the rim)
+groove = [21.6, 39.25];                    // groove cut into the side wall: outer x, bottom z (up to the ledge's underside)
+groove_y0 = 19.9;                          // groove starts here
+stop_x = 19.2;                             // 1 mm front stop for the runner, clear of the board and holder
+upper_screw = [17.0, 42.6];                // the back panel's upper screws go into the runners' feet here
+floor_screw = [3.5, 5.4];                  // and one low screw into a boss on the floor (between the USB ports)
 
 // back panel screws: into bosses on the side walls, near the back
-screws = [for (sx = [-1, 1]) for (s = [[in_w / 2 - 1.9, z_bat + bat[2] + 3.8], upper_screw]) [sx * s[0], s[1]]];  // lower: body bosses; upper: the head
-boss_d = 6.5;  boss_len = 9;  pilot = 2.5;  screw_clear = 3.4;
+screws = [[-upper_screw[0], upper_screw[1]], [upper_screw[0], upper_screw[1]], floor_screw];  // upper: the head; low: the floor boss
+boss_d = 6;  pilot = 2.5;  screw_clear = 3.4;
 
 $fn = 48;
 YELLOW = "#E9C46A"; TAN = "#CEA466"; DARK = "#263238"; GREY = "#9AA5AB";
@@ -104,8 +108,10 @@ module shell() {
     }
     // inside, open at the back
     translate([0, wall, H / 2]) rrect_xz(in_w, H - 2 * wall, 1.5, y_back);
-    // open top: the head's collar and legs slide in (cables and LED wires come down through it)
+    // open top: the head's collar and runners slide in (cables and LED wires come down through it)
     rbox(-in_w / 2, in_w / 2, wall, y_back + 1, H - wall - 1, H + 1, 1.5);
+    // grooves in the side walls for the outer edge of the head's runners
+    for (sx = [-1, 1]) mirror([sx < 0 ? 1 : 0, 0, 0]) translate([in_w / 2 - 0.5, groove_y0, groove[1]]) cube([groove[0] - in_w / 2 + 0.5, y_back, ledge[1] - groove[1]]);
     // (no recess for the chest panel: the chest prints face-down, so it stays flat.
     //  The panel glues on flat, lined up by its camera hole; paint a gold dot above it.)
     // camera window in the chest, softly chamfered
@@ -114,13 +120,23 @@ module shell() {
     // pinholes for the camera board's PWR (right) and BOOT (left) buttons - press with a pen
     for (x = [pwr_x, -pwr_x]) translate([x, -1, z_board + pwr_up]) rotate([-90, 0, 0]) cylinder(d = 3.2, h = wall + 2);
   }
-  // T-slot blocks: the head's runners slide in from the back, like a drawer
+  // drawer ledges (the head's runners hook under them) and the runners' front stops
   for (sx = [-1, 1]) mirror([sx < 0 ? 1 : 0, 0, 0]) difference() {
-    translate([slot_block[0], slot_block[1], slot_foot[2] - 1]) cube([in_w / 2 - slot_block[0] + 0.01, y_back - slot_block[1], H - slot_foot[2] + 1]);
-    translate([slot_foot[0], slot_y0, slot_foot[2]]) cube([slot_foot[1] - slot_foot[0], y_back, slot_foot[3] - slot_foot[2]]);
-    translate([slot_neck[0], slot_y0, slot_foot[3] - 0.01]) cube([slot_neck[1] - slot_neck[0], y_back, H]);
+    union() {
+      translate([ledge[0], ledge[2], ledge[1]]) cube([in_w / 2 - ledge[0] + 0.01, y_back - ledge[2], H - ledge[1]]);
+      translate([stop_x, ledge[2], groove[1]]) cube([in_w / 2 - stop_x + 0.01, groove_y0 - ledge[2], ledge[1] - groove[1] + 0.01]);
+    }
     // the head's bottom microphone pinhole is above here: let sound through
-    translate([19.4, 21.6, slot_foot[2] - 2]) cylinder(d = 3, h = H);
+    translate([19.4, 21.6, ledge[1] - 1]) cylinder(d = 2.5, h = H);
+  }
+  // floor boss for the back panel's low screw (sloped in front so it prints without support)
+  difference() {
+    hull() {
+      translate([floor_screw[0], y_back - 11, floor_screw[1]]) rotate([-90, 0, 0]) cylinder(d = 6, h = 11);
+      translate([floor_screw[0] - 3, y_back - 11, wall - 0.01]) cube([6, 11, 0.01]);
+      translate([floor_screw[0] - 3, y_back - 16, wall - 0.01]) cube([6, 0.01, 0.01]);
+    }
+    translate([floor_screw[0], y_back - 12, floor_screw[1]]) rotate([-90, 0, 0]) cylinder(d = pilot, h = 13);
   }
   // posts that hold the camera board, with pins into its corner holes
   for (sx = [-1, 1], sz = [-1, 1]) translate([sx * board_hole / 2, wall - 0.01, zc + sz * board_hole / 2]) rotate([-90, 0, 0]) {
@@ -133,13 +149,6 @@ module shell() {
     rbox(-port[0] / 2, port[0] / 2, D - port[1] - 1, y_back + 1, z_port, z_port + port[2] + 1, 0.3);
   }
   // screw bosses for the back panel
-  for (s = screws) if (s[1] < H - wall - 6) difference() {  // lower screws only: the upper two go into the head's legs
-    hull() {
-      translate([s[0], y_back - boss_len, s[1]]) rotate([-90, 0, 0]) cylinder(d = boss_d, h = boss_len);
-      translate([sign(s[0]) * (in_w / 2), y_back - boss_len, s[1] - boss_d / 2]) cube([0.01, boss_len, boss_d]);
-    }
-    translate([s[0], y_back - boss_len - 1, s[1]]) rotate([-90, 0, 0]) cylinder(d = pilot, h = boss_len + 2);
-  }
   feet_pegs();
 }
 
@@ -258,7 +267,7 @@ module back_panel() {
     // the two USB-C ports pass through
     for (sx = [-1, 1]) translate([sx * port_x, -2, z_port + port[2] / 2]) rotate([-90, 0, 0])
       linear_extrude(panel_t + 4) offset(0.8) square([port[0] - 1.6, port[2] - 1.6], center = true);
-    // no lip where the head's legs come down (the upper rim is open)
+    // no lip where the head's runners slide in (the upper rim is open)
     translate([-in_w / 2, -2, H - wall - 8]) cube([in_w, 2.01, wall + 9]);
     // screw holes with pockets, so the heads sit flush
     for (s = screws) translate([s[0], 0, s[1]]) rotate([-90, 0, 0]) {

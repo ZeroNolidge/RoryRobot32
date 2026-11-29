@@ -23,10 +23,16 @@ shows no number, she has v1.7 or older.
   (they stay on for Nathan's Rory).
 
 ## 3D models update (Nov 29, 2026, later): "drawer" head joint (head v5)
-- The head now **slides on from the back like a drawer**: two T-shaped runners
-  under the back of the head slide into two T-slots at the top of the body.
-  Once in, the head can't lift off or tip; it can only slide back out, and the
-  back panel's two upper screws go into the runners so it can't do that either.
+- The head now **slides on from the back like a drawer**: two L-shaped runners
+  under the back of the head hook under ledges inside the top of the body's
+  side walls. Once in, the head can't lift off or tip; it can only slide back
+  out, and the back panel's two upper screws go into the runners so it can't
+  do that either.
+- Fix: the camera board and holder couldn't slide in past the back panel's
+  screw bosses (in the earlier bodies too). The bosses are gone; the back panel
+  now uses **3 screws**: two into the head's runners, one into a boss on the
+  floor between the USB ports. Put the board, holder and battery in **before**
+  the head.
 - Reprint the **head**, **body shell** and **back panel** (replaces the v4 legs
   below; hands, feet, chest panel and holder are unchanged).
 

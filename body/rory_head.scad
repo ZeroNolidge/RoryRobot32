@@ -8,8 +8,8 @@
 // the USB-C port room for a cable (straight or flat 90-degree) and lets the LED
 // wires go down into the body.
 //
-// v5: "drawer" joint - the head slides on from the back on two T-shaped
-//     runners that lock into T-slots in the body; the back panel pins it.
+// v5: "drawer" joint - the head slides on from the back on two L-shaped
+//     runners that hook under ledges in the body; the back panel pins it.
 // v3.1: no visible neck - a short collar slides down into a socket in the body.
 //       (The collar's front moved back a little so the body's front wall stays solid.)
 // v3 (after the first test print):
@@ -77,16 +77,16 @@ neck_y = [5.4, D];                  // from just in front of the angled USB-C pl
 neck_wall = 2.4;  neck_h = 3;   // short collar: it sits down in the body's socket
 // v4 joint: two solid legs under the head slide down into the body (snug to its
 // inside walls); the body's two upper back-panel screws go into them.
-// v5 "drawer" joint: under the back of the head, two T-shaped runners (a thin
-// neck and a wide foot) slide forward into T-slots inside the body, like a
-// drawer. They can't lift out; the back panel's upper screws then pin them.
+// v5 "drawer" joint: under the back of the head, two L-shaped runners (a neck
+// and a foot that hooks outward) slide forward under ledges inside the top of
+// the body's side walls, like a drawer. They can't lift out; the back panel's upper screws then pin them.
 // (Sizes match rory_torso.scad; 0.25 mm clearance is already taken off here.)
-run_neck = [15.95, 18.05];  // neck: x from center (each side)
-run_foot = [14.55, 19.45];  // foot: x from center
-run_neck_h = 3.45;          // neck depth below the head's bottom (to the top of the foot)
-run_foot_h = 3.0;           // foot thickness
+run_neck = [13.8, 17.75];   // neck: x from center (each side)
+run_foot = [13.8, 21.35];   // foot: x from center (its outer edge hooks under a ledge in the body's side wall)
+run_neck_h = 3.75;          // neck depth below the head's bottom (to the top of the foot)
+run_foot_h = 6.25;          // foot thickness
 run_y = [20.15, 31.3];      // front/back
-run_screw = [17.0, 4.95];   // back-panel screws: x from center, depth below the head's bottom
+run_screw = [17.0, 6.9];    // back-panel screws: x from center, depth below the head's bottom
 
 $fn = 64;
 YELLOW = "#E9C46A"; CLEAR = "#CFEFFF"; SCREEN = "#263238"; CYAN = "#52DAE8"; WHITE = "#F5F5F5";
@@ -107,7 +107,7 @@ module head() {
       // neck collar under the head (it will sit in the body)
       translate([0, 0, -head_w / 2 - neck_h + 0.01]) linear_extrude(neck_h)
         rbox2d(-neck_in_w / 2 - neck_wall, neck_in_w / 2 + neck_wall, neck_y[0] - neck_wall, D, 2);
-      // the two drawer runners (T-shaped) that slide into the body
+      // the two drawer runners (L-shaped: they hook outward under the body's ledges)
       for (sx = [-1, 1]) mirror([sx < 0 ? 1 : 0, 0, 0]) translate([0, run_y[0], -head_w / 2]) {
         translate([run_neck[0], 0, -run_neck_h]) cube([run_neck[1] - run_neck[0], run_y[1] - run_y[0], run_neck_h + 0.01]);
         translate([run_foot[0], 0, -run_neck_h - run_foot_h]) cube([run_foot[1] - run_foot[0], run_y[1] - run_y[0], run_foot_h + 0.01]);
