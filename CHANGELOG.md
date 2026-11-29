@@ -22,6 +22,14 @@ shows no number, she has v1.7 or older.
   and the Titanoboa games are now built-in games you switch on or off there
   (they stay on for Nathan's Rory).
 
+## 3D models update (Nov 29, 2026, later): "drawer" head joint (head v5)
+- The head now **slides on from the back like a drawer**: two T-shaped runners
+  under the back of the head slide into two T-slots at the top of the body.
+  Once in, the head can't lift off or tip; it can only slide back out, and the
+  back panel's two upper screws go into the runners so it can't do that either.
+- Reprint the **head**, **body shell** and **back panel** (replaces the v4 legs
+  below; hands, feet, chest panel and holder are unchanged).
+
 ## 3D models update (Nov 29, 2026): reprint head + body
 - **Stronger head joint (head v4):** two solid legs under the back of the head
   slide 7.5 mm down into the body, and the body's two upper back-panel screws

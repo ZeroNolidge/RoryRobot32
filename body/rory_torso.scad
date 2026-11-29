@@ -72,10 +72,15 @@ lens_x = 0;                                 // camera left/right of center (0 = 
 head_D = 35.5;                             // head depth incl. back plate
 head_y = -(head_D - D) / 2;                // where the head's front is, in body coords
 socket_y0 = head_y + 2.7;                  // socket front (the head's collar starts 3 mm behind its face)
-head_legs_y = 23.4;                        // the head's legs start here (they need the space behind the holder clear)
+// "drawer" T-slots for the head's runners, inside the top of each side wall
+slot_block = [13.5, 18.9];                 // block: inner x edge, front y (it runs to the back and up to the rim)
+slot_foot = [14.3, 19.7, 42.8, 46.3];      // foot channel: x from, x to, z from, z to
+slot_neck = [15.7, 18.3];                  // neck channel (open to the top)
+slot_y0 = 19.9;                            // channels start here (the 1 mm in front is the stop)
+upper_screw = [17.0, 44.55];               // the back panel's upper screws go into the runners' feet here
 
 // back panel screws: into bosses on the side walls, near the back
-screws = [for (sx = [-1, 1], z = [z_bat + bat[2] + 3.8, z_top_in - 3.5]) [sx * (in_w / 2 - 1.9), z]];  // above the battery
+screws = [for (sx = [-1, 1]) for (s = [[in_w / 2 - 1.9, z_bat + bat[2] + 3.8], upper_screw]) [sx * s[0], s[1]]];  // lower: body bosses; upper: the head
 boss_d = 6.5;  boss_len = 9;  pilot = 2.5;  screw_clear = 3.4;
 
 $fn = 48;
@@ -108,6 +113,14 @@ module shell() {
     translate([lens_x, -0.01, z_lens]) rotate([-90, 0, 0]) cylinder(d1 = 9, d2 = 7, h = 1);
     // pinholes for the camera board's PWR (right) and BOOT (left) buttons - press with a pen
     for (x = [pwr_x, -pwr_x]) translate([x, -1, z_board + pwr_up]) rotate([-90, 0, 0]) cylinder(d = 3.2, h = wall + 2);
+  }
+  // T-slot blocks: the head's runners slide in from the back, like a drawer
+  for (sx = [-1, 1]) mirror([sx < 0 ? 1 : 0, 0, 0]) difference() {
+    translate([slot_block[0], slot_block[1], slot_foot[2] - 1]) cube([in_w / 2 - slot_block[0] + 0.01, y_back - slot_block[1], H - slot_foot[2] + 1]);
+    translate([slot_foot[0], slot_y0, slot_foot[2]]) cube([slot_foot[1] - slot_foot[0], y_back, slot_foot[3] - slot_foot[2]]);
+    translate([slot_neck[0], slot_y0, slot_foot[3] - 0.01]) cube([slot_neck[1] - slot_neck[0], y_back, H]);
+    // the head's bottom microphone pinhole is above here: let sound through
+    translate([19.4, 21.6, slot_foot[2] - 2]) cylinder(d = 3, h = H);
   }
   // posts that hold the camera board, with pins into its corner holes
   for (sx = [-1, 1], sz = [-1, 1]) translate([sx * board_hole / 2, wall - 0.01, zc + sz * board_hole / 2]) rotate([-90, 0, 0]) {
