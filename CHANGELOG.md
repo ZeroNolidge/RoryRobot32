@@ -33,6 +33,8 @@ shows no number, she has v1.7 or older.
   now uses **3 screws**: two into the head's runners, one into a boss on the
   floor between the USB ports. Put the board, holder and battery in **before**
   the head.
+- Fix: the back panel's inside lip no longer runs along the bottom, where it
+  hit the new floor screw post and the USB-port cradles.
 - Reprint the **head**, **body shell** and **back panel** (replaces the v4 legs
   below; hands, feet, chest panel and holder are unchanged).
 

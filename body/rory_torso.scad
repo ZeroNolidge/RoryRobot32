@@ -267,6 +267,8 @@ module back_panel() {
     // the two USB-C ports pass through
     for (sx = [-1, 1]) translate([sx * port_x, -2, z_port + port[2] / 2]) rotate([-90, 0, 0])
       linear_extrude(panel_t + 4) offset(0.8) square([port[0] - 1.6, port[2] - 1.6], center = true);
+    // no lip along the bottom either: the USB-port cradles and the floor screw boss are there
+    translate([-in_w / 2, -2, 0]) cube([in_w, 2.01, z_bat]);
     // no lip where the head's runners slide in (the upper rim is open)
     translate([-in_w / 2, -2, H - wall - 8]) cube([in_w, 2.01, wall + 9]);
     // screw holes with pockets, so the heads sit flush
