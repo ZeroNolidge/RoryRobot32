@@ -68,7 +68,7 @@ describe("parent portal", () => {
 
   it("puts the settings into Rory's prompt, below her safety rules", () => {
     const note = parentNote(cleanSettings({ childName: "Nathan", about: "Loves Titanoboa\n\n", avoid: "scary movies" }))!;
-    expect(note).toContain("His first name is Nathan");
+    expect(note).toContain("first name is Nathan");
     expect(note).toContain("- Loves Titanoboa");
     expect(note).toContain("safety rules above always come first");
     expect(parentNote(cleanSettings({}))).toBeNull();
@@ -90,7 +90,7 @@ describe("parent portal", () => {
     await worker.fetch(req("/ask", { method: "POST", body: "hello", headers: { Authorization: "Bearer robot-password", "Content-Type": "text/plain", "X-Rory-Memory": encodeURIComponent("He has a dog.") } }), env);
     const sys = JSON.stringify(bodies[0].system);
     expect(sys).toContain("His favorite animal is Titanoboa.");
-    expect(sys).toContain("His first name is Nathan");
+    expect(sys).toContain("first name is Nathan");
   });
 });
 
@@ -130,5 +130,52 @@ describe("portal extras", () => {
     const got: any = await (await worker.fetch(req("/parent/api/settings", { headers: { Cookie: cookie } }), env)).json();
     expect(got.log[0].q).toBe("hello Rory");
     expect(got.learned).toEqual(["His name is Nathan."]);
+  });
+});
+
+describe("more than one robot", () => {
+  const twoRobots = () => ({ ...makeEnv(), RORY_ROBOTS: JSON.stringify([{ id: "ava", token: "ava-robot-token-123456", parentPassword: "ava-parents-pass" }]) } as Env);
+  const fakeClaude = (bodies: any[]) => vi.stubGlobal("fetch", vi.fn(async (input: any, init?: any) => {
+    const r = new Request(input, init);
+    if (new URL(r.url).hostname === "api.anthropic.com") {
+      bodies.push(await r.json());
+      return Response.json({ id: "m", type: "message", role: "assistant", model: "x", content: [{ type: "text", text: "[happy] Hi!" }],
+        stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+    }
+    return new Response(new Uint8Array(10));
+  }));
+
+  it("each robot has its own token, portal password and settings", async () => {
+    const env = twoRobots();
+    // Ava's parents log in with their password and only see Ava's robot
+    const res = await login(env, "ava-parents-pass");
+    const cookie = res.headers.get("Set-Cookie")!.split(";")[0];
+    const H = { Cookie: cookie, Origin: O, "X-Rory-Portal": "1", "Content-Type": "application/json" };
+    await worker.fetch(req("/parent/api/settings", { method: "PUT", headers: H, body: JSON.stringify({ childName: "Ava", pronoun: "she", age: 4 }) }), env);
+    const got: any = await (await worker.fetch(req("/parent/api/settings", { headers: { Cookie: cookie } }), env)).json();
+    expect(got.robot).toBe("ava");
+    expect(got.settings.childName).toBe("Ava");
+    // the first robot's settings are untouched
+    expect(await env.PORTAL!.get("settings")).toBeNull();
+    expect(await env.PORTAL!.get("ava:settings")).not.toBeNull();
+
+    // Ava's robot gets a girl persona with no Sonic/Titanoboa; Nathan's keeps his
+    const bodies: any[] = [];
+    fakeClaude(bodies);
+    await worker.fetch(req("/ask", { method: "POST", body: "hello", headers: { Authorization: "Bearer ava-robot-token-123456", "Content-Type": "text/plain" } }), env);
+    await worker.fetch(req("/ask", { method: "POST", body: "hello", headers: { Authorization: "Bearer robot-password", "Content-Type": "text/plain" } }), env);
+    const ava = bodies[0].system[0].text, nathan = bodies[1].system[0].text;
+    expect(ava).toContain("four-year-old girl");
+    expect(ava).not.toContain("Sonic");
+    expect(ava).not.toContain("Titanoboa");
+    expect(JSON.stringify(bodies[0].system)).toContain("first name is Ava");
+    expect(nathan).toContain("five-year-old boy");
+    expect(nathan).toContain("Sonic");
+    expect(nathan).toContain("Titanoboa");
+  });
+
+  it("rejects an unknown robot token", async () => {
+    const res = await worker.fetch(req("/ask", { method: "POST", body: "hi", headers: { Authorization: "Bearer nope-nope-nope-nope", "Content-Type": "text/plain" } }), twoRobots());
+    expect(res.status).toBe(401);
   });
 });

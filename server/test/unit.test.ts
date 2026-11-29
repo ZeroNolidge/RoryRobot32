@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildMessages, cleanForSpeech, friendsNote, memoryNote, parseReply, safeMemory, SYSTEM_PROMPT, wantsLook, wantsRead } from "../src/rory";
+import { buildMessages, buildSystemPrompt, cleanForSpeech, friendsNote, memoryNote, parseReply, safeMemory, SYSTEM_PROMPT, wantsLook, wantsRead } from "../src/rory";
 import { heardNothing, sttPrompt } from "../src/stt";
 import { b64urlDecode, b64urlEncode, packHistory, signSpeakUrl, unpackHistory, verifySpeakUrl } from "../src/util";
 import { fallbackSpeechBody, mainSpeechBody, speak, TTS_INSTRUCTIONS } from "../src/voice";
@@ -141,7 +141,7 @@ describe("memory", () => {
 describe("games", () => {
   it("knows the Titanoboa game", () => {
     expect(SYSTEM_PROMPT).toContain("Swamp adventure");
-    expect(sttPrompt()).toContain("Titanoboa");
+    expect(sttPrompt({ words: ["Titanoboa"] })).toContain("Titanoboa");
   });
   it("knows the Sonic character cards", () => {
     expect(SYSTEM_PROMPT).toContain("red shoes with a white stripe");
@@ -177,5 +177,19 @@ describe("read mode", () => {
   it("tells Claude it's reading a book page", () => {
     const m = buildMessages("read this", [], { photo: "AAAA", read: true });
     expect(JSON.stringify(m)).toContain("Read mode");
+  });
+});
+
+describe("persona template", () => {
+  it("uses the child's pronouns everywhere, but not for Sonic characters", () => {
+    const p = buildSystemPrompt({ pronoun: "she", age: 6, builtins: ["sonic-ispy"] });
+    expect(p).toContain("six-year-old girl");
+    expect(p).toContain("If she says she is hurt");
+    expect(p).toContain("flies by spinning his tails"); // that's Tails, not the child
+    expect(p).not.toMatch(/\{(he|him|his|He|His|child|age)\}/);
+  });
+  it("leaves built-in games out unless switched on", () => {
+    expect(buildSystemPrompt({})).not.toContain("Titanoboa");
+    expect(buildSystemPrompt({ builtins: ["titanoboa"] })).toContain("Titanoboa");
   });
 });

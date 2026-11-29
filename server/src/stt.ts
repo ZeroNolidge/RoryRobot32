@@ -5,15 +5,18 @@
 export const STT_MODEL = "gpt-4o-transcribe";
 
 export interface Hints {
-  lastReply?: string; // what Rory just said (often a question he's answering)
+  lastReply?: string; // what Rory just said (often a question they're answering)
   memory?: string | null; // her memory file: names and favorite things
+  child?: string; // e.g. "five-year-old boy"
+  words?: string[]; // names and words this child often uses
 }
 
-/** The hint sent with his recording: who's talking, words he uses, and what Rory just asked. */
+/** The hint sent with the child's recording: who's talking, words they use, and what Rory just asked. */
 export function sttPrompt(hints: Hints = {}): string {
+  const words = ["Rory", "I spy", ...(hints.words ?? [])].filter(Boolean);
   const parts = [
-    "A five-year-old boy is talking to Rory, a friendly toy robot. He is still learning to talk: he speaks slowly, pauses, and some sounds come out differently, so write the words he most likely meant.",
-    "Words he often uses: Rory, I spy, Sonic, Tails, Knuckles, Amy, Shadow, Cream, Eggman, Knight Owl, shark, Titanoboa, anaconda, swamp.",
+    `A ${hints.child ?? "young child"} is talking to Rory, a friendly toy robot. The child is still learning to talk: speaks slowly, pauses, and some sounds come out differently, so write the words they most likely meant.`,
+    `Words they often use: ${[...new Set(words)].slice(0, 40).join(", ")}.`,
   ];
   const facts = (hints.memory ?? "")
     .split("\n")
@@ -22,7 +25,7 @@ export function sttPrompt(hints: Hints = {}): string {
     .slice(-15)
     .join(" ")
     .slice(0, 500);
-  if (facts) parts.push(`About him: ${facts}`);
+  if (facts) parts.push(`About them: ${facts}`);
   if (hints.lastReply) parts.push(`Rory just said: "${hints.lastReply.slice(0, 300)}"`);
   return parts.join("\n");
 }

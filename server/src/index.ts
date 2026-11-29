@@ -12,8 +12,9 @@
 // Secrets (set with `npx wrangler secret put NAME`):
 //   ANTHROPIC_API_KEY, OPENAI_API_KEY, RORY_DEVICE_TOKEN (a long random password shared with the robot)
 import Anthropic from "@anthropic-ai/sdk";
-import { appendLog, applyForget, handlePortal, isQuiet, loadForget, loadSettings, saveLearned, stillRemembered, type PortalEnv } from "./portal";
-import { askRory, LINES, type Look, type Reply, wantsLook, wantsRead } from "./rory";
+import { appendLog, applyForget, defaultSettings, handlePortal, isQuiet, loadForget, loadSettings, saveLearned, stillRemembered, type PortalEnv } from "./portal";
+import { robotForToken, robots, type Robot } from "./robots";
+import { askRory, BUILTIN_GAMES, LINES, type Look, type Reply, wantsLook, wantsRead } from "./rory";
 import { heardNothing, transcribe } from "./stt";
 import { bearer, packHistory, safeEqual, signSpeakUrl, unpackHistory, verifySpeakUrl } from "./util";
 import { PCM_RATE, speak } from "./voice";
@@ -21,7 +22,8 @@ import { PCM_RATE, speak } from "./voice";
 export interface Env {
   ANTHROPIC_API_KEY: string;
   OPENAI_API_KEY: string;
-  RORY_DEVICE_TOKEN: string;
+  RORY_DEVICE_TOKEN?: string; // the first robot's token
+  RORY_ROBOTS?: string; // more robots (JSON, a secret) - see robots.ts
   RORY_MODEL?: string;
   TTS_FALLBACK_VOICE?: string;
   RORY_FRIENDS?: string;
@@ -60,7 +62,8 @@ interface Answer {
  * With `canLook`, a question like "Rory, look!" that came without a photo
  * gets a quick 202 + X-Rory-Look asking the robot to send one.
  */
-async function think(req: Request, env: Env, canLook = false, ctx?: ExecutionContext): Promise<Answer | Response> {
+async function think(req: Request, env: Env, robot: Robot, canLook = false, ctx?: ExecutionContext): Promise<Answer | Response> {
+  const parent = (await loadSettings(env.PORTAL, robot.id)) ?? defaultSettings(robot.id);
   const started = Date.now();
   const type = req.headers.get("Content-Type") ?? "";
   const history = unpackHistory(req.headers.get("X-Rory-History"));
@@ -85,7 +88,17 @@ async function think(req: Request, env: Env, canLook = false, ctx?: ExecutionCon
         audio,
         env.OPENAI_API_KEY,
         fetch,
-        { lastReply: history.at(-1)?.a.replace(/\[secret:[^\]]*\]/gi, "").trim(), memory: readMemory(req) },
+        {
+          lastReply: history.at(-1)?.a.replace(/\[secret:[^\]]*\]/gi, "").trim(),
+          memory: readMemory(req),
+          child: `${parent.age}-year-old ${parent.pronoun === "he" ? "boy" : parent.pronoun === "she" ? "girl" : "child"}`,
+          words: [
+            parent.childName,
+            ...parent.builtins.flatMap((g) => BUILTIN_GAMES[g]?.words ?? []),
+            ...(parent.friends || (robot.id === "main" ? env.RORY_FRIENDS ?? "" : "")).split(/[^A-Za-z' ]+/).filter((w) => /^[A-Z]/.test(w.trim())).map((w) => w.trim()).slice(0, 10),
+            ...parent.games.map((g) => g.name),
+          ],
+        },
         env.STT_MODEL || undefined,
       );
   }
@@ -103,13 +116,12 @@ async function think(req: Request, env: Env, canLook = false, ctx?: ExecutionCon
   if (look.photo && reading) look.read = true;
 
   // 2. what does Rory say back?
-  const parent = await loadSettings(env.PORTAL);
-  const forget = await loadForget(env.PORTAL);
+  const forget = await loadForget(env.PORTAL, robot.id);
   const rawMemory = readMemory(req);
   const memory = applyForget(rawMemory, forget);
   const quiet = isQuiet(parent, new Date());
   // keep a copy of what she's learned, for the parent portal to show
-  const saving = saveLearned(env.PORTAL, rawMemory, forget).catch(() => {});
+  const saving = saveLearned(env.PORTAL, rawMemory, forget, robot.id).catch(() => {});
   if (ctx) ctx.waitUntil(saving);
   let reply: Reply;
   if (heardNothing(heard)) {
@@ -117,7 +129,7 @@ async function think(req: Request, env: Env, canLook = false, ctx?: ExecutionCon
   } else {
     try {
       const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
-      reply = await askRory(client, env.RORY_MODEL || DEFAULT_MODEL, heard, history, parent?.friends || env.RORY_FRIENDS, look, memory, parent, quiet);
+      reply = await askRory(client, env.RORY_MODEL || DEFAULT_MODEL, heard, history, parent.friends || (robot.id === "main" ? env.RORY_FRIENDS : undefined), look, memory, parent, quiet);
     } catch (err) {
       if (err instanceof Anthropic.RateLimitError) console.error("Claude rate limited");
       else if (err instanceof Anthropic.APIError) console.error(`Claude API error ${err.status}: ${err.message}`);
@@ -128,8 +140,8 @@ async function think(req: Request, env: Env, canLook = false, ctx?: ExecutionCon
   const tReply = Date.now();
 
   const newHistory = reply === LINES.didntHear || reply.refused ? history : [...history, { q: heard, a: reply.secret ? `${reply.say} [secret: ${reply.secret}]` : reply.say }];
-  if (parent?.keepLog && heard && reply !== LINES.didntHear) {
-    const logging = appendLog(env.PORTAL, { at: new Date().toISOString(), q: heard, a: reply.say, looked: !!look.photo }).catch(() => {});
+  if (parent.keepLog && heard && reply !== LINES.didntHear) {
+    const logging = appendLog(env.PORTAL, { at: new Date().toISOString(), q: heard, a: reply.say, looked: !!look.photo }, robot.id).catch(() => {});
     if (ctx) ctx.waitUntil(logging);
   }
   return {
@@ -137,6 +149,9 @@ async function think(req: Request, env: Env, canLook = false, ctx?: ExecutionCon
     forget: stillRemembered(rawMemory, forget), quiet,
   };
 }
+
+/** Key for the short-lived speech links (any robot's token works; it never leaves the server). */
+const speakKey = (env: Env) => robots(env)[0]?.token ?? "";
 
 /** Rory's memory file from her SD card, sent along with each question (URL-encoded). */
 function readMemory(req: Request): string | null {
@@ -149,18 +164,18 @@ function readMemory(req: Request): string | null {
   }
 }
 
-async function handleAsk(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-  const a = await think(req, env, false, ctx);
+async function handleAsk(req: Request, env: Env, robot: Robot, ctx?: ExecutionContext): Promise<Response> {
+  const a = await think(req, env, robot, false, ctx);
   if (a instanceof Response) return a;
   // a link the robot (or you, testing with curl) can play her voice from
   const origin = new URL(req.url).origin;
-  const audioUrl = await signSpeakUrl(origin, a.reply.say, env.RORY_DEVICE_TOKEN, Math.floor(Date.now() / 1000));
+  const audioUrl = await signSpeakUrl(origin, a.reply.say, speakKey(env), Math.floor(Date.now() / 1000));
   console.log(JSON.stringify({ event: "ask", sttMs: a.sttMs, claudeMs: a.claudeMs, face: a.reply.face }));
   return json({ heard: a.heard, say: a.reply.say, face: a.reply.face, remember: a.reply.remember ?? null, audio: audioUrl, history: a.history });
 }
 
-async function handleTalk(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-  const a = await think(req, env, req.headers.get("X-Rory-Can-Look") === "1", ctx);
+async function handleTalk(req: Request, env: Env, robot: Robot, ctx?: ExecutionContext): Promise<Response> {
+  const a = await think(req, env, robot, req.headers.get("X-Rory-Can-Look") === "1", ctx);
   if (a instanceof Response) return a;
   const t0 = Date.now();
   const res = await speak(a.reply.say, env.OPENAI_API_KEY, env.TTS_FALLBACK_VOICE || "coral", fetch, "pcm");
@@ -193,7 +208,7 @@ async function handleSay(req: Request, env: Env): Promise<Response> {
 }
 
 async function handleSpeak(req: Request, env: Env): Promise<Response> {
-  const text = await verifySpeakUrl(new URL(req.url).searchParams, env.RORY_DEVICE_TOKEN, Math.floor(Date.now() / 1000));
+  const text = await verifySpeakUrl(new URL(req.url).searchParams, speakKey(env), Math.floor(Date.now() / 1000));
   if (!text) return new Response("link expired or invalid", { status: 403 });
   const res = await speak(text, env.OPENAI_API_KEY, env.TTS_FALLBACK_VOICE || "coral");
   if (!res.ok || !res.body) {
@@ -211,12 +226,11 @@ export default {
     if (req.method === "GET" && url.pathname === "/") return new Response("Rory is awake!\n");
     if (req.method === "GET" && url.pathname === "/speak") return handleSpeak(req, env);
     if (req.method === "POST" && ["/ask", "/talk", "/say"].includes(url.pathname)) {
-      if (!env.RORY_DEVICE_TOKEN || !safeEqual(bearer(req), env.RORY_DEVICE_TOKEN)) {
-        return json({ error: "unauthorized" }, 401);
-      }
-      if (url.pathname === "/talk") return handleTalk(req, env, ctx);
+      const robot = robotForToken(env, bearer(req));
+      if (!robot) return json({ error: "unauthorized" }, 401);
+      if (url.pathname === "/talk") return handleTalk(req, env, robot, ctx);
       if (url.pathname === "/say") return handleSay(req, env);
-      return handleAsk(req, env, ctx);
+      return handleAsk(req, env, robot, ctx);
     }
     return new Response("not found", { status: 404 });
   },

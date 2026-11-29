@@ -14,6 +14,14 @@ shows no number, she has v1.7 or older.
 
 ---
 
+## Server update (Nov 29, 2026): Server only
+- **More than one robot:** each robot has its own token, parent password,
+  settings, memories and chat history (`RORY_ROBOTS` secret; see
+  `server/README.md`).
+- **Rory adapts to each child:** age and he/she/they in the portal. Sonic I Spy
+  and the Titanoboa games are now built-in games you switch on or off there
+  (they stay on for Nathan's Rory).
+
 ## 3D models update (Nov 29, 2026): reprint head + body
 - **Stronger head joint (head v4):** two solid legs under the back of the head
   slide 7.5 mm down into the body, and the body's two upper back-panel screws

@@ -160,3 +160,33 @@ HttpOnly, Secure, SameSite=Strict cookie that lasts 7 days (changing the
 password logs everyone out); after 10 wrong passwords, logins are locked for
 15 minutes; saving only works from the portal page itself. The settings and a
 copy of Rory's learned memories are stored in your own Cloudflare KV storage.
+
+
+## More than one robot
+
+One server can run several Rory robots (for example a friend's), each with its
+own device token, its own parent-portal password and its own settings,
+memories and chat history. Rory's instructions adapt to each child (age,
+he/she/they), and the built-in games (Sonic I Spy, Titanoboa) are switches in
+each robot's portal.
+
+1. Make up a long random device token for the new robot (like the first one),
+   and a parent password for its family.
+2. Add the robot with a secret (JSON, one entry per extra robot):
+   ```
+   npx.cmd wrangler secret put RORY_ROBOTS
+   ```
+   and paste, all on one line:
+   ```
+   [{"id":"ava","token":"THE-NEW-ROBOT-TOKEN","parentPassword":"THEIR-PARENT-PASSWORD"}]
+   ```
+   (`id`: lowercase letters, numbers and dashes. To add another robot later,
+   put the whole list in again with the new one added.)
+3. On the new robot's SD card, `rory/config.txt` uses the **same server** and
+   the **new token**.
+4. Its family logs in at `/parent` with their own password and only sees their
+   robot.
+
+The first robot keeps using `RORY_DEVICE_TOKEN` and `PARENT_PASSWORD`.
+Note: everything is stored in your Cloudflare account and paid from your API
+keys. For a family you don't know well, they can deploy their own copy instead.

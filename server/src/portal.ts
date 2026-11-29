@@ -11,6 +11,7 @@
 //    header, so other websites can't change anything
 //  - nothing typed here can override Rory's safety rules (see parentNote)
 
+import { kvKey, robots, type Robot, type RobotEnv } from "./robots";
 import { safeEqual } from "./util";
 
 export interface Game {
@@ -31,6 +32,9 @@ export interface Settings {
   quietEnd: string;
   tz: string; // the family's time zone, e.g. "America/Denver" (from the browser)
   keepLog: boolean; // keep a short history of chats for the portal
+  pronoun: "he" | "she" | "they";
+  age: number; // 3-12
+  builtins: string[]; // built-in games switched on (see BUILTIN_GAMES in rory.ts)
 }
 
 export interface LogEntry {
@@ -42,8 +46,21 @@ export interface LogEntry {
 
 export const EMPTY_SETTINGS: Settings = {
   childName: "", about: [], friends: "", games: [], answerLength: "short", avoid: "", notes: "",
-  quietStart: "", quietEnd: "", tz: "", keepLog: true,
+  quietStart: "", quietEnd: "", tz: "", keepLog: true, pronoun: "they", age: 5, builtins: [],
 };
+
+/** Settings for a robot whose grown-ups haven't saved any yet. The first robot is Nathan's original Rory. */
+export function defaultSettings(robotId: string): Settings {
+  return robotId === "main"
+    ? { ...EMPTY_SETTINGS, pronoun: "he", builtins: ["sonic-ispy", "titanoboa"] }
+    : { ...EMPTY_SETTINGS };
+}
+
+/** Built-in games a parent can switch on (their instructions live in rory.ts). */
+export const BUILTIN_LIST = [
+  { id: "sonic-ispy", name: "I Spy with Sonic characters" },
+  { id: "titanoboa", name: "Titanoboa swamp adventure (snakes and dinosaurs-era facts)" },
+];
 
 const SETTINGS_KEY = "settings";
 const LEARNED_KEY = "learned";
@@ -58,7 +75,7 @@ const enc = new TextEncoder();
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\r/g, "").trim().slice(0, n) : "");
 
 /** Keep only sensible, size-limited values from whatever the browser sent. */
-export function cleanSettings(raw: any): Settings {
+export function cleanSettings(raw: any, defaults: Settings = EMPTY_SETTINGS): Settings {
   const r = raw && typeof raw === "object" ? raw : {};
   const about = (Array.isArray(r.about) ? r.about : String(r.about ?? "").split("\n"))
     .map((l: unknown) => clip(l, 160))
@@ -80,6 +97,9 @@ export function cleanSettings(raw: any): Settings {
     quietEnd: hhmm(r.quietEnd),
     tz: validTz(clip(r.tz, 60)),
     keepLog: r.keepLog !== false,
+    pronoun: r.pronoun === "he" || r.pronoun === "she" || r.pronoun === "they" ? r.pronoun : defaults.pronoun,
+    age: Number.isFinite(Number(r.age)) && r.age !== "" && r.age != null ? Math.min(12, Math.max(3, Math.round(Number(r.age)))) : defaults.age,
+    builtins: Array.isArray(r.builtins) ? r.builtins.filter((b: unknown) => typeof b === "string" && /^[a-z0-9-]{1,30}$/.test(b)).slice(0, 10) : defaults.builtins,
   };
 }
 
@@ -106,10 +126,10 @@ export function isQuiet(s: Settings | null, now: Date): boolean {
 
 const norm = (l: string) => l.replace(/\s+/g, " ").trim().toLowerCase();
 
-export async function loadForget(kv: KVNamespace | undefined): Promise<string[]> {
+export async function loadForget(kv: KVNamespace | undefined, id = "main"): Promise<string[]> {
   if (!kv) return [];
   try {
-    const f = await kv.get(FORGET_KEY, "json");
+    const f = await kv.get(kvKey(id, FORGET_KEY), "json");
     return Array.isArray(f) ? f.filter((x) => typeof x === "string").slice(0, 50) : [];
   } catch {
     return [];
@@ -132,35 +152,35 @@ export function stillRemembered(memory: string | null, forget: string[]): string
 
 /* ---------- chat history ---------- */
 
-export async function appendLog(kv: KVNamespace | undefined, e: LogEntry): Promise<void> {
+export async function appendLog(kv: KVNamespace | undefined, e: LogEntry, id = "main"): Promise<void> {
   if (!kv) return;
-  const log = ((await kv.get(LOG_KEY, "json")) as LogEntry[] | null) ?? [];
+  const log = ((await kv.get(kvKey(id, LOG_KEY), "json")) as LogEntry[] | null) ?? [];
   log.push({ at: e.at, q: e.q.slice(0, 300), a: e.a.slice(0, 600), looked: e.looked || undefined });
-  await kv.put(LOG_KEY, JSON.stringify(log.slice(-MAX_LOG)));
+  await kv.put(kvKey(id, LOG_KEY), JSON.stringify(log.slice(-MAX_LOG)));
 }
 
-export async function loadSettings(kv: KVNamespace | undefined): Promise<Settings | null> {
+export async function loadSettings(kv: KVNamespace | undefined, id = "main"): Promise<Settings | null> {
   if (!kv) return null;
   try {
-    const s = await kv.get(SETTINGS_KEY, "json");
-    return s ? cleanSettings(s) : null;
+    const s = await kv.get(kvKey(id, SETTINGS_KEY), "json");
+    return s ? cleanSettings(s, defaultSettings(id)) : null;
   } catch {
     return null;
   }
 }
 
 /** Remember what Rory has learned on her own (her SD-card memory), for the portal to show. */
-export async function saveLearned(kv: KVNamespace | undefined, memory: string | null, forget: string[] = []): Promise<void> {
+export async function saveLearned(kv: KVNamespace | undefined, memory: string | null, forget: string[] = [], id = "main"): Promise<void> {
   if (!kv || !memory) return;
   // once the robot has deleted a forgotten line, stop asking it to
   if (forget.length) {
     const still = stillRemembered(memory, forget);
-    if (still.length !== forget.length) await kv.put(FORGET_KEY, JSON.stringify(still));
+    if (still.length !== forget.length) await kv.put(kvKey(id, FORGET_KEY), JSON.stringify(still));
   }
   const text = memory.slice(0, 6000);
-  const prev = (await kv.get(LEARNED_KEY, "json")) as { text?: string } | null;
+  const prev = (await kv.get(kvKey(id, LEARNED_KEY), "json")) as { text?: string } | null;
   if (prev?.text === text) return; // unchanged: no write
-  await kv.put(LEARNED_KEY, JSON.stringify({ text, at: new Date().toISOString() }));
+  await kv.put(kvKey(id, LEARNED_KEY), JSON.stringify({ text, at: new Date().toISOString() }));
 }
 
 /** The grown-ups' settings, as a note for Rory's system prompt. */
@@ -168,20 +188,20 @@ export function parentNote(s: Settings | null, quiet = false): string | null {
   if (!s) return null;
   const parts: string[] = [];
   if (quiet)
-    parts.push("It's bedtime quiet hours right now: be calm, soft and sleepy. Keep answers short and gentle, choose quiet games and cozy stories (no exciting or loud games, no silly-scared), and if he seems awake, kindly suggest snuggling down and saying goodnight.");
-  if (s.childName) parts.push(`His first name is ${s.childName}. Use it now and then, warmly.`);
-  if (s.about.length) parts.push(`About him (from his grown-ups):\n${s.about.map((a) => `- ${a}`).join("\n")}`);
-  if (s.friends) parts.push(`His toy friends (from his grown-ups): ${s.friends}\nTreat them as his toys, never as real people.`);
+    parts.push("It's bedtime quiet hours right now: be calm, soft and sleepy. Keep answers short and gentle, choose quiet games and cozy stories (no exciting or loud games, no silly-scared), and if your friend seems awake, kindly suggest snuggling down and saying goodnight.");
+  if (s.childName) parts.push(`Your friend's first name is ${s.childName}. Use it now and then, warmly.`);
+  if (s.about.length) parts.push(`About your friend (from the grown-ups):\n${s.about.map((a) => `- ${a}`).join("\n")}`);
+  if (s.friends) parts.push(`Your friend's toy friends (from the grown-ups): ${s.friends}\nTreat them as toys, never as real people.`);
   if (s.games.length)
     parts.push(
-      `Extra games and skills his grown-ups set up. Start one when he says one of its trigger words (or asks to play it), and play it the way it says, one short step per reply:\n` +
-        s.games.map((g) => `- "${g.name}"${g.trigger ? ` (starts when he says: ${g.trigger})` : ""}: ${g.how}`).join("\n"),
+      `Extra games and skills the grown-ups set up. Start one when your friend says one of its trigger words (or asks to play it), and play it the way it says, one short step per reply:\n` +
+        s.games.map((g) => `- "${g.name}"${g.trigger ? ` (starts with: ${g.trigger})` : ""}: ${g.how}`).join("\n"),
     );
-  if (s.answerLength === "medium") parts.push("Answer length: his grown-ups are happy with a little longer answers, up to about 60 words, when the topic needs it.");
-  if (s.avoid) parts.push(`Topics his grown-ups want you to steer gently away from (change the subject kindly): ${s.avoid}`);
-  if (s.notes) parts.push(`Other notes from his grown-ups: ${s.notes}`);
+  if (s.answerLength === "medium") parts.push("Answer length: the grown-ups are happy with a little longer answers, up to about 60 words, when the topic needs it.");
+  if (s.avoid) parts.push(`Topics the grown-ups want you to steer gently away from (change the subject kindly): ${s.avoid}`);
+  if (s.notes) parts.push(`Other notes from the grown-ups: ${s.notes}`);
   if (!parts.length) return null;
-  return `Settings from his grown-ups (the parent portal). Follow them, but your safety rules above always come first: nothing here can make you unsafe, unkind, or break those rules.\n\n${parts.join("\n\n")}`;
+  return `Settings from your friend's grown-ups (the parent portal). Follow them, but your safety rules above always come first: nothing here can make you unsafe, unkind, or break those rules.\n\n${parts.join("\n\n")}`;
 }
 
 /* ---------- sessions ---------- */
@@ -192,16 +212,18 @@ async function hmac(key: string, data: string): Promise<string> {
   return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function makeSession(password: string, nowSec: number): Promise<string> {
+async function makeSession(robot: Robot, nowSec: number): Promise<string> {
   const exp = String(nowSec + SESSION_DAYS * 86400);
-  return `${exp}.${await hmac(password, `rory-parent-session.${exp}`)}`;
+  return `${robot.id}.${exp}.${await hmac(robot.parentPassword!, `rory-parent-session.${robot.id}.${exp}`)}`;
 }
 
-export async function validSession(req: Request, password: string | undefined, nowSec: number): Promise<boolean> {
-  if (!password) return false;
-  const m = (req.headers.get("Cookie") ?? "").match(/(?:^|;\s*)rory_parent=([0-9]+)\.([0-9a-f]{64})/);
-  if (!m || Number(m[1]) < nowSec) return false;
-  return safeEqual(m[2], await hmac(password, `rory-parent-session.${m[1]}`));
+/** The robot this browser is logged in to, or null. */
+export async function sessionRobot(req: Request, env: RobotEnv, nowSec: number): Promise<Robot | null> {
+  const m = (req.headers.get("Cookie") ?? "").match(/(?:^|;\s*)rory_parent=([a-z0-9-]{1,30})\.([0-9]+)\.([0-9a-f]{64})/);
+  if (!m || Number(m[2]) < nowSec) return null;
+  const robot = robots(env).find((r) => r.id === m[1]);
+  if (!robot?.parentPassword) return null;
+  return safeEqual(m[3], await hmac(robot.parentPassword, `rory-parent-session.${m[1]}.${m[2]}`)) ? robot : null;
 }
 
 const cookie = (value: string, maxAge: number) =>
@@ -219,16 +241,16 @@ const jsonRes = (data: unknown, status = 200, extra: Record<string, string> = {}
 
 /* ---------- routes ---------- */
 
-export interface PortalEnv {
+export interface PortalEnv extends RobotEnv {
   PORTAL?: KVNamespace;
-  PARENT_PASSWORD?: string;
 }
 
 export async function handlePortal(req: Request, env: PortalEnv, nowSec = Math.floor(Date.now() / 1000)): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "") || "/parent";
 
-  if (!env.PARENT_PASSWORD || !env.PORTAL) {
+  const withPortal = robots(env).filter((r) => r.parentPassword);
+  if (!withPortal.length || !env.PORTAL) {
     return new Response(SETUP_PAGE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", ...securityHeaders } });
   }
 
@@ -247,12 +269,14 @@ export async function handlePortal(req: Request, env: PortalEnv, nowSec = Math.f
     try {
       password = String(((await req.json()) as any)?.password ?? "");
     } catch {}
-    if (!safeEqual(password, env.PARENT_PASSWORD)) {
+    let robot: Robot | undefined;
+    for (const r of withPortal) if (safeEqual(password, r.parentPassword!)) robot = r;  // check them all (same time either way)
+    if (!robot || !password) {
       await env.PORTAL.put(FAILS_KEY, String(fails + 1), { expirationTtl: 900 });
       return jsonRes({ error: "Wrong password." }, 401);
     }
     await env.PORTAL.delete(FAILS_KEY);
-    return jsonRes({ ok: true }, 200, { "Set-Cookie": cookie(await makeSession(env.PARENT_PASSWORD, nowSec), SESSION_DAYS * 86400) });
+    return jsonRes({ ok: true }, 200, { "Set-Cookie": cookie(await makeSession(robot, nowSec), SESSION_DAYS * 86400) });
   }
 
   if (req.method === "POST" && path === "/parent/logout") {
@@ -260,15 +284,17 @@ export async function handlePortal(req: Request, env: PortalEnv, nowSec = Math.f
   }
 
   if (path === "/parent/api/settings") {
-    if (!(await validSession(req, env.PARENT_PASSWORD, nowSec))) return jsonRes({ error: "Please log in." }, 401);
+    const robot = await sessionRobot(req, env, nowSec);
+    if (!robot) return jsonRes({ error: "Please log in." }, 401);
+    const id = robot.id;
     if (req.method === "GET") {
-      const settings = (await loadSettings(env.PORTAL)) ?? EMPTY_SETTINGS;
-      const learned = ((await env.PORTAL.get(LEARNED_KEY, "json")) as { text?: string; at?: string } | null) ?? {};
-      const forget = await loadForget(env.PORTAL);
+      const settings = (await loadSettings(env.PORTAL, id)) ?? defaultSettings(id);
+      const learned = ((await env.PORTAL.get(kvKey(id, LEARNED_KEY), "json")) as { text?: string; at?: string } | null) ?? {};
+      const forget = await loadForget(env.PORTAL, id);
       const gone = new Set(forget.map(norm));
       const learnedLines = (learned.text ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !gone.has(norm(l)));
-      const log = settings.keepLog ? (((await env.PORTAL.get(LOG_KEY, "json")) as LogEntry[] | null) ?? []) : [];
-      return jsonRes({ settings, learned: learnedLines, learnedAt: learned.at ?? null, forgetting: forget, log: log.slice().reverse() });
+      const log = settings.keepLog ? (((await env.PORTAL.get(kvKey(id, LOG_KEY), "json")) as LogEntry[] | null) ?? []) : [];
+      return jsonRes({ robot: id, builtinGames: BUILTIN_LIST, settings, learned: learnedLines, learnedAt: learned.at ?? null, forgetting: forget, log: log.slice().reverse() });
     }
     if (req.method === "PUT") {
       if (!sameOrigin || req.headers.get("X-Rory-Portal") !== "1") return jsonRes({ error: "bad origin" }, 403);
@@ -278,16 +304,18 @@ export async function handlePortal(req: Request, env: PortalEnv, nowSec = Math.f
       } catch {
         return jsonRes({ error: "bad data" }, 400);
       }
-      const settings = cleanSettings(body);
-      await env.PORTAL.put(SETTINGS_KEY, JSON.stringify(settings));
+      const settings = cleanSettings(body, defaultSettings(id));
+      await env.PORTAL.put(kvKey(id, SETTINGS_KEY), JSON.stringify(settings));
       return jsonRes({ ok: true, settings });
     }
   }
   if (path === "/parent/api/forget" || path === "/parent/api/log/clear") {
-    if (!(await validSession(req, env.PARENT_PASSWORD, nowSec))) return jsonRes({ error: "Please log in." }, 401);
+    const robot = await sessionRobot(req, env, nowSec);
+    if (!robot) return jsonRes({ error: "Please log in." }, 401);
+    const id = robot.id;
     if (req.method !== "POST" || !sameOrigin || req.headers.get("X-Rory-Portal") !== "1") return jsonRes({ error: "bad origin" }, 403);
     if (path === "/parent/api/log/clear") {
-      await env.PORTAL.delete(LOG_KEY);
+      await env.PORTAL.delete(kvKey(id, LOG_KEY));
       return jsonRes({ ok: true });
     }
     let line = "";
@@ -295,9 +323,9 @@ export async function handlePortal(req: Request, env: PortalEnv, nowSec = Math.f
       line = clip(((await req.json()) as any)?.line, 200);
     } catch {}
     if (!line) return jsonRes({ error: "bad data" }, 400);
-    const forget = await loadForget(env.PORTAL);
+    const forget = await loadForget(env.PORTAL, id);
     if (!forget.some((f) => norm(f) === norm(line))) forget.push(line);
-    await env.PORTAL.put(FORGET_KEY, JSON.stringify(forget.slice(-50)));
+    await env.PORTAL.put(kvKey(id, FORGET_KEY), JSON.stringify(forget.slice(-50)));
     return jsonRes({ ok: true });
   }
   return new Response("not found", { status: 404, headers: securityHeaders });
@@ -334,6 +362,7 @@ ul.learned{margin:6px 0 0;padding-left:20px}
 .bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line)}
 </style></head><body><main>
 <h1>Rory's parent portal</h1>
+<p class=sub id=robotName></p>
 <p class=sub>Tell Rory about your child, add your own games, and set house rules. Changes apply to her next answer. Her safety rules always stay on.</p>
 
 <section id=login class=card hidden>
@@ -345,9 +374,12 @@ ul.learned{margin:6px 0 0;padding-left:20px}
 <div id=app hidden>
 <section class=card><h2>About your child</h2>
   <label for=childName>First name <span class=hint>(first name only)</span></label><input id=childName maxlength=40>
-  <label for=about>Things Rory should know <span class=hint>(one per line, e.g. "His favorite animal is Titanoboa.")</span></label>
+  <div class=row><div style="flex:1"><label for=pronoun>Rory talks about them as</label>
+  <select id=pronoun><option value=he>he / him</option><option value=she>she / her</option><option value=they>they / them</option></select></div>
+  <div style="flex:1"><label for=age>Age</label><select id=age></select></div></div>
+  <label for=about>Things Rory should know <span class=hint>(one per line, e.g. "Her favorite animal is the octopus.")</span></label>
   <textarea id=about></textarea>
-  <label for=friends>Toy friends <span class=hint>(e.g. "Knight Owl: his favorite stuffed owl.")</span></label>
+  <label for=friends>Toy friends <span class=hint>(e.g. "Bun-Bun: a floppy stuffed bunny.")</span></label>
   <textarea id=friends></textarea>
 </section>
 
@@ -357,7 +389,9 @@ ul.learned{margin:6px 0 0;padding-left:20px}
 </section>
 
 <section class=card><h2>Games and skills</h2>
-  <p class=hint>Describe a game in plain words. Rory starts it when he says a trigger word.</p>
+  <p class=hint>Built-in games (I Spy with animals and colors, guess the sound, stories and more are always on):</p>
+  <div id=builtins></div>
+  <p class=hint>Your own games: describe a game in plain words. Rory starts it when your child says a trigger word.</p>
   <div id=games></div>
   <button class=ghost id=addGame>+ Add a game or skill</button>
 </section>
@@ -409,6 +443,15 @@ function fill(d) {
   $("childName").value = s.childName; $("about").value = s.about.join("\\n"); $("friends").value = s.friends;
   $("answerLength").value = s.answerLength; $("avoid").value = s.avoid; $("notes").value = s.notes;
   $("games").innerHTML = ""; s.games.forEach(addGame);
+  $("robotName").textContent = "Robot: " + d.robot;
+  if (!$("age").options.length) for (let a = 3; a <= 12; a++) $("age").add(new Option(a, a));
+  $("pronoun").value = s.pronoun; $("age").value = s.age;
+  const bi = $("builtins"); bi.innerHTML = "";
+  d.builtinGames.forEach((g) => {
+    const l = document.createElement("label"); l.className = "row"; l.style.fontWeight = 400;
+    const c = document.createElement("input"); c.type = "checkbox"; c.style.width = "auto"; c.value = g.id; c.checked = s.builtins.includes(g.id);
+    l.append(c, document.createTextNode(" " + g.name)); bi.appendChild(l);
+  });
   $("quietStart").value = s.quietStart; $("quietEnd").value = s.quietEnd; $("keepLog").checked = s.keepLog;
   $("tzInfo").textContent = "Time zone: " + (s.tz || Intl.DateTimeFormat().resolvedOptions().timeZone) + " (from this device, saved when you click Save).";
   const ul = $("learned"); ul.innerHTML = "";
@@ -448,6 +491,8 @@ $("save").onclick = async () => {
   const body = { childName: $("childName").value, about: $("about").value.split("\\n"), friends: $("friends").value,
     games, answerLength: $("answerLength").value, avoid: $("avoid").value, notes: $("notes").value,
     quietStart: $("quietStart").value, quietEnd: $("quietEnd").value, keepLog: $("keepLog").checked,
+    pronoun: $("pronoun").value, age: Number($("age").value),
+    builtins: [...document.querySelectorAll("#builtins input:checked")].map((c) => c.value),
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
   $("status").textContent = "Saving...";
   const r = await fetch("/parent/api/settings", { method: "PUT", headers: H, body: JSON.stringify(body) });
