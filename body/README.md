@@ -54,6 +54,10 @@ the two buttons.
 
 <img src="preview-body.png" width="800">
 
+How the head locks on (head lifted to show its two legs):
+
+<img src="preview-joint.png" width="400">
+
 About 46 × 35.5 × 49.5 mm (the same depth as the head, flush front and back).
 With head and feet, Rory is about **11.5 cm tall** (plus the antenna).
 
@@ -70,10 +74,9 @@ holder plate, the battery **lying sideways** (up to 40 × 10 × 25 mm, e.g. a
 | `stl/rory_body_panel.stl` | 1 | pale blue | flat, buttons up. Paint the left button teal and the right one yellow |
 | `stl/rory_body_hands.stl` | 1 (two hands) | brown or tan | lying on a side, as exported |
 | `stl/rory_body_feet.stl` | 1 (two feet) | tan or brown | as exported (flat on both sides: the soles are flat so she stands steadily) |
-| `stl/rory_head_head.stl` | 1 | almond yellow | **v3.1** (short collar for the socket, 2 screw holes underneath), face down, supports build plate only |
+| `stl/rory_head_head.stl` | 1 | almond yellow | **v4** (two legs underneath that lock into the body), face down, supports build plate only |
 
-Plus: **4 × M3 × 12 mm** screws (back panel), **2 × M3 × 6 mm** (from inside,
-up into the head, to lock it on), superglue (hands, feet, chest panel), a little
+Plus: **4 × M3 × 12 mm** screws (back panel: the upper two also lock the head on), superglue (hands, feet, chest panel), a little
 gold paint (shoulder bolts and a dot above the chest panel), and two USB-C
 90° male-to-female flat extension cables:
 - **camera board:** the **slim** kind (plug about 3.5 mm thick, e.g. NFHK "ultra
@@ -84,11 +87,9 @@ gold paint (shoulder bolts and a dot above the chest panel), and two USB-C
 1. **Glue on** the hands (pegs into the bottoms of the arms), the feet (onto the
    pegs underneath) and the chest panel (flat on her chest, camera hole over the
    window). Paint a gold dot just above the panel, like the app's bolt.
-2. **Head first, while the body is empty:** set the head's short collar into the
-   socket on top, with its USB cable and LED wires hanging down inside. Reach in
-   through the open back and drive the **2 M3 × 6 screws up** through the two
-   holes in the body's top into the head. (A dab of Blu Tack in the screw head
-   keeps it on the hex key.) Snug, not tight.
+2. **Head:** feed its USB cable and the LED wires down, and slide the head's
+   collar and its **two legs** (under the back of the head) down into the open
+   top of the body. The legs fit snugly inside the body's side walls.
 3. **Camera:** fold it onto the front of the camera board (over the microSD
    slot) and stick it down with a small square of double-sided tape.
 4. **USB cables:** plug the slim extension's angled end into the camera board's
@@ -99,7 +100,8 @@ gold paint (shoulder bolts and a dot above the chest panel), and two USB-C
 6. **Holder:** in behind the board, fingers toward it (notch on the right for the LED wires).
 7. **Battery:** plug it into the board's **BAT** socket (red on +!) and lay it
    sideways behind the holder.
-8. **Back panel:** screw it on with the 4 M3 × 12 screws.
+8. **Back panel:** screw it on with the 4 M3 × 12 screws. The **upper two go
+   into the head's legs** and lock the head on: snug, not tight.
 9. **Eyes on/off:** poke the small pinhole low on her chest, on the right, with a pen
    (PWR). The one on the left is BOOT, only needed if a USB upload to the eyes gets stuck.
 

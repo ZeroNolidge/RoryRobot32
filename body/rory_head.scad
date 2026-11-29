@@ -8,8 +8,9 @@
 // the USB-C port room for a cable (straight or flat 90-degree) and lets the LED
 // wires go down into the body.
 //
-// v3.1: no visible neck - a short collar slides down into a socket in the body,
-//       and 2 screws from inside the body go up into the head's bottom.
+// v4: stronger joint - two solid legs under the head slide down into the
+//     body, and the body's two upper back-panel screws go into them.
+// v3.1: no visible neck - a short collar slides down into a socket in the body.
 //       (The collar's front moved back a little so the body's front wall stays solid.)
 // v3 (after the first test print):
 //  - nothing sticks into the case's path any more (screws are in the corners)
@@ -74,7 +75,12 @@ socket_d = 8.0;  socket_h = 1.6;    // the antenna's peg sits in this (stays cle
 neck_in_w = 18;                     // fits a USB-C plug, straight or flat 90-degree
 neck_y = [5.4, D];                  // from just in front of the angled USB-C plug to the back
 neck_wall = 2.4;  neck_h = 3;   // short collar: it sits down in the body's socket
-lock_x = 16;  lock_y = 19.5;  lock_depth = 3.0;  // 2 screws come up from inside the body into the head's bottom here
+// v4 joint: two solid legs under the head slide down into the body (snug to its
+// inside walls); the body's two upper back-panel screws go into them.
+leg_x = [15.4, 20.2];   // legs span this far left/right of center (body inside is +-20.5)
+leg_y = [23.4, 30.1];   // front/back (clear of the camera board holder and the head's bottom mic)
+leg_h = 7.5;            // how far they reach down into the body
+leg_screw = [18.6, 5.9];  // back-panel screws: x from center, depth below the head's bottom
 
 $fn = 64;
 YELLOW = "#E9C46A"; CLEAR = "#CFEFFF"; SCREEN = "#263238"; CYAN = "#52DAE8"; WHITE = "#F5F5F5";
@@ -95,6 +101,8 @@ module head() {
       // neck collar under the head (it will sit in the body)
       translate([0, 0, -head_w / 2 - neck_h + 0.01]) linear_extrude(neck_h)
         rbox2d(-neck_in_w / 2 - neck_wall, neck_in_w / 2 + neck_wall, neck_y[0] - neck_wall, D, 2);
+      // the two legs that lock into the body
+      for (sx = [-1, 1]) translate([sx > 0 ? leg_x[0] : -leg_x[1], leg_y[0], -head_w / 2 - leg_h]) cube([leg_x[1] - leg_x[0], leg_y[1] - leg_y[0], leg_h + 0.01]);
     }
     // the case pocket, straight through from the back - nothing in the way
     translate([0, lip, 0]) rrect(pocket_w, pocket_w, pocket_r, D);
@@ -113,8 +121,8 @@ module head() {
     // neck: open from just in front of the USB-C port all the way back
     translate([0, 0, -head_w / 2 - neck_h - 1]) linear_extrude(wall + neck_h + 2)
       rbox2d(-neck_in_w / 2, neck_in_w / 2, neck_y[0], D + 1, 2);
-    // pilot holes underneath: 2 screws from inside the body lock the head on
-    for (sx = [-1, 1]) translate([sx * lock_x, lock_y, -head_w / 2 - 1]) cylinder(d = pilot, h = lock_depth + 1);
+    // pilot holes in the legs for the body's upper back-panel screws (straight through, front to back)
+    for (sx = [-1, 1]) translate([sx * leg_screw[0], leg_y[0] - 1, -head_w / 2 - leg_screw[1]]) rotate([-90, 0, 0]) cylinder(d = pilot, h = leg_y[1] - leg_y[0] + 2);
     // corner screw holes for the back plate
     for (s = screws) translate([s[0], D - screw_len, s[1]]) rotate([-90, 0, 0]) cylinder(d = pilot, h = screw_len + 1);
   }

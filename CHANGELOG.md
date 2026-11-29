@@ -14,6 +14,14 @@ shows no number, she has v1.7 or older.
 
 ---
 
+## 3D models update (Nov 29, 2026): reprint head + body
+- **Stronger head joint (head v4):** two solid legs under the back of the head
+  slide 7.5 mm down into the body, and the body's two upper back-panel screws
+  go into them (about 9 mm of thread each). No more small screws from inside.
+- The body's top is now open for the legs; reprint the **head**, **body shell**
+  and **back panel** together (hands, feet, chest panel and holder are unchanged).
+- Feet have flat soles (Nov 25).
+
 ## v1.20 (Nov 25, 2026): Upload (head + camera)
 - **More Wi-Fi networks** (e.g. your phone's hotspot): Rory and her eyes join
   whichever known network is in range. Head: add `wifi_name2` / `wifi_password2`
