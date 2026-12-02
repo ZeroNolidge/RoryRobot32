@@ -81,7 +81,7 @@ MEMORY_HEADER = """# What Rory remembers about her friend. She adds a line when 
 """
 
 
-def write_memory(card: str, name: str) -> None:
+def write_memory(card: str, name: str, pronoun: str = "he") -> None:
     path = os.path.join(card, "rory", "memory.txt")
     lines = []
     if os.path.exists(path):
@@ -89,10 +89,11 @@ def write_memory(card: str, name: str) -> None:
     elif not name:
         return  # Rory starts one herself when she learns something
     if name:
-        fact = f"His name is {name}."
+        whose = {"he": "His", "she": "Her", "they": "Their"}[pronoun]
+        fact = f"{whose} name is {name}."
         if any(l.strip().lower() == fact.lower() for l in lines):
             return
-        lines = [l for l in lines if not l.strip().lower().startswith("his name is")]
+        lines = [l for l in lines if not l.strip().lower().startswith(("his name is", "her name is", "their name is"))]
         lines.append(fact)
     body = "\n".join(lines).strip()
     if not body.startswith("#"):
@@ -100,7 +101,8 @@ def write_memory(card: str, name: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(body.rstrip() + "\n")
-    print(f"Memory: {path} - Rory knows his name is {name}")
+    if name:
+        print(f"Memory: {path} - Rory knows: {fact}")
 
 
 def read_config(card: str) -> dict:
@@ -152,10 +154,11 @@ def main() -> int:
     ap.add_argument("--wifi-password", help="your Wi-Fi password")
     ap.add_argument("--server", help="Rory's server address, e.g. https://rory-server.NAME.workers.dev")
     ap.add_argument("--token", help="the RORY_DEVICE_TOKEN you set on the server")
-    ap.add_argument("--name", help="his first name, so Rory knows it from the start (saved in rory/memory.txt)")
+    ap.add_argument("--name", help="the child's first name, so Rory knows it from the start (saved in rory/memory.txt)")
+    ap.add_argument("--pronoun", choices=["he", "she", "they"], default="he", help="he, she or they (for the name line in her memory)")
     args = ap.parse_args()
     write_config(args)
-    write_memory(args.card, (args.name or "").strip())
+    write_memory(args.card, (args.name or "").strip(), args.pronoun)
 
     spec = json.load(open(os.path.join(HERE, "rory_clips.json")))
     total = 0
