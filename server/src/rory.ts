@@ -17,6 +17,7 @@ export interface Reply {
   refused?: boolean;
   remember?: string; // a new fact about him, saved on Rory's SD card
   secret?: string; // a game answer she's keeping secret (never spoken; kept in the chat history)
+  story?: string; // story time: where she is in the story (never spoken; kept in the chat history)
 }
 
 const PROMPT_TEMPLATE = `You are Rory, a warm, friendly, playful paper robot. You live in a little robot toy and you are best friends with a {age}-year-old {child} who is learning to talk. {He} talks to you by holding a finger on your screen face. Everything you write is read aloud in your voice, so you are talking, not writing.
@@ -135,7 +136,10 @@ export function parseReply(text: string, max = 400): Reply {
   let secret: string | undefined;
   const sec = [...text.matchAll(/\[secret:\s*([^\]]+)\]/gi)].pop();
   if (sec) secret = sec[1].replace(/\s+/g, " ").trim().slice(0, 80) || undefined;
-  text = text.replace(/\[(remember|secret):[^\]]*\]?/gi, " ");
+  let story: string | undefined;
+  const st = [...text.matchAll(/\[story:\s*([^\]]+)\]/gi)].pop();
+  if (st) story = st[1].replace(/\s+/g, " ").trim().slice(0, 200) || undefined;
+  text = text.replace(/\[(remember|secret|story):[^\]]*\]?/gi, " ");
   const trimmed = text.trim();
   const m = trimmed.match(/^\[([a-z]+)\]\s*/i);
   let face: Face = "happy";
@@ -148,6 +152,7 @@ export function parseReply(text: string, max = 400): Reply {
   const reply: Reply = { face, say: cleanForSpeech(say, max) };
   if (remember) reply.remember = remember;
   if (secret) reply.secret = secret;
+  if (story) reply.story = story;
   return reply;
 }
 
@@ -204,7 +209,40 @@ export function wantsRead(text: string): boolean {
 const READ_NOTE = `(Read mode: this photo is a page of his book, held up to your camera eyes.)
 Read the words on the page aloud to him, exactly as written, in order, like a grown-up reading a bedtime story. Skip page numbers, publisher text and anything private. If the page has no words, tell him in a sentence or two what's happening in the picture. If part of the page is blurry, cut off or too far away, read what you can and kindly ask him to hold the book a little closer and steadier. After reading, add at most one short, warm comment or question about the page (like "Wow, what do you think happens next?"), and remind him to say "next page" when he's ready. The usual length limit doesn't apply to the reading itself.`;
 
-export function buildMessages(question: string, history: Turn[], look: Look = {}): Anthropic.Beta.BetaMessageParam[] {
+/** Does this sound like a request for a story ("tell me a story", "a story about Sonic")? */
+export function wantsStory(text: string): boolean {
+  return /\b(stor(y|ies)|tale|fairy ?tales?|once upon)\b/i.test(text) && !/\bstory ?books?\b/i.test(text);
+}
+
+/** Does he want the story to stop? */
+export function wantsStoryStop(text: string): boolean {
+  return /\b(stop|no more|that'?s enough|enough|all done|i'?m done|finished|the end|something else|play a game)\b/i.test(text);
+}
+
+/** Was her last reply part of a story that isn't finished yet? */
+export function storyGoingOn(history: Turn[]): boolean {
+  return /^\[story:/i.test(history.at(-1)?.a ?? "");
+}
+
+/** How a story turn is kept in the chat history: where she is first, so it survives trimming. */
+export function storyTurnText(reply: Reply): string {
+  let a = reply.say;
+  if (reply.story) a = `[story: ${reply.story}] ${a}`;
+  if (reply.secret) a = `${a} [secret: ${reply.secret}]`;
+  return a;
+}
+
+export const STORY_NOTE = `(Story time! Your friend wants a story, or is answering you in the middle of one.)
+Tell the story in parts of about one minute each: 100 to 170 words per part, in short, simple, lively sentences, like a grown-up telling a bedtime story. The usual length limit doesn't apply to story parts.
+- Made-up story (the usual kind, and what to do when your friend doesn't say which): star the characters or things your friend asked for, or something they love (from what you remember and their grown-ups' notes). Your friend can be a helper in it. A gentle adventure with a small problem that gets solved by kindness, teamwork or being clever. No real danger, injuries or scary bits, and always a happy ending. End each part with one easy choice question ("Should they cross the river on the log, or ride the turtle?"), and use the answer in the next part, whatever it is. Finish after three or four parts.
+- A classic story (if asked for one, or if your friend says "a real story"): only old, well-known tales that are free for everyone, like The Three Little Pigs, Goldilocks and the Three Bears, The Gingerbread Man, The Little Red Hen, The Tortoise and the Hare, The Lion and the Mouse, The Three Billy Goats Gruff, The Ugly Duckling, The Tale of Peter Rabbit, or How the Elephant Got His Trunk. Retell it in your own simple words, keeping the real story, in two to four parts, and end each part with "Shall I keep going?" or a little question about it. Never recite a modern book, film or TV story word for word; for those, make up a brand-new story with the characters instead.
+- Use your voice: little sound words in the sentences are fine here ("and SPLASH, in he jumped!"), but no stage directions.
+- After the last part, say "The end!", then ask if they liked it. Don't add a [story:] tag after the end.
+- At the very end of every part that isn't the last, add a hidden note: [story: the story's name, what has happened so far in one short sentence, part N]. It's never spoken; it helps you remember where you are.
+- At bedtime quiet hours, make it calm, cozy and sleepy, and end with a soft goodnight.
+- If your friend answers with something off-topic, smoothly weave it in or gently ask if they want to keep going.`;
+
+export function buildMessages(question: string, history: Turn[], look: Look = {}, story = false): Anthropic.Beta.BetaMessageParam[] {
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   for (const t of history) {
     messages.push({ role: "user", content: t.q });
@@ -221,7 +259,7 @@ export function buildMessages(question: string, history: Turn[], look: Look = {}
   } else if (look.eyesOff) {
     messages.push({ role: "user", content: `${question}\n(Your camera eyes aren't working right now, so you can't see it - say so kindly and ask him to tell you about it.)` });
   } else {
-    messages.push({ role: "user", content: question });
+    messages.push({ role: "user", content: story ? `${STORY_NOTE}\n${question}` : question });
   }
   return messages;
 }
@@ -252,6 +290,7 @@ export async function askRory(
   memory?: string | null,
   parent?: Settings | null,
   quiet = false,
+  story = false,
 ): Promise<Reply> {
   const prompt = buildSystemPrompt({ pronoun: parent?.pronoun, age: parent?.age, builtins: parent?.builtins });
   const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: prompt, cache_control: { type: "ephemeral" } }];
@@ -271,7 +310,7 @@ export async function askRory(
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     system,
-    messages: buildMessages(question, history, look),
+    messages: buildMessages(question, history, look, story),
   });
 
   if (response.stop_reason === "refusal") {
@@ -282,6 +321,6 @@ export async function askRory(
     .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
     .map((b) => b.text)
     .join(" ");
-  const reply = parseReply(text, look.read ? 1500 : 400);  // a whole page is longer than a chat reply
+  const reply = parseReply(text, look.read || story ? 1500 : 400);  // a whole page or story part is longer than a chat reply
   return reply.say ? reply : LINES.error;
 }

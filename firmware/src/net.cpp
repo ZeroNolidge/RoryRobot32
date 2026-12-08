@@ -21,6 +21,7 @@ Net::Answer ans;
 String history;  // last few turns, packed by the server
 uint32_t historyMs = 0;
 const uint32_t kHistoryKeepMs = 3 * 60 * 1000;  // forget the chat after 3 quiet minutes
+volatile bool forgetReq = false;                 // set by the brain, done by the network task
 
 enum class Job : uint8_t { Prepare, Ask, Sync };
 volatile bool syncQueued = false, syncDone = false, newClips = false;
@@ -173,7 +174,7 @@ String urlEncode(const String& s) {
 enum class Body { Wav, Photo, NoEyes };
 int talk(Body kind, const uint8_t* body, size_t len) {
   const auto& cfg = Settings::get();
-  static const char* kHeaders[] = {"X-Rory-Face", "X-Rory-Say", "X-Rory-Heard", "X-Rory-History", "X-Rory-Look", "X-Rory-Remember", "X-Rory-Forget", "X-Rory-Quiet"};
+  static const char* kHeaders[] = {"X-Rory-Face", "X-Rory-Say", "X-Rory-Heard", "X-Rory-History", "X-Rory-Look", "X-Rory-Remember", "X-Rory-Forget", "X-Rory-Quiet", "X-Rory-Story"};
   for (int attempt = 0; attempt < 2; attempt++) {
     if (!ensureConnected()) {
       Serial.printf("[net] couldn't reach the server (free memory %u)\n", (unsigned)ESP.getFreeHeap());
@@ -183,9 +184,13 @@ int talk(Body kind, const uint8_t* body, size_t len) {
     HTTPClient& http = web;
     http.setReuse(true);  // keep the connection for the next question
     http.setTimeout(30000);  // reading a whole page takes longer
-    http.collectHeaders(kHeaders, 8);
+    http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
     if (!http.begin(*client, cfg.server + "/talk")) continue;
     http.addHeader("Authorization", "Bearer " + cfg.token);
+    if (forgetReq) {  // he stopped a story: don't carry on with it
+      history = "";
+      forgetReq = false;
+    }
     if (!history.isEmpty() && millis() - historyMs < kHistoryKeepMs) http.addHeader("X-Rory-History", history);
     if (!Memory::text().isEmpty()) http.addHeader("X-Rory-Memory", urlEncode(Memory::text()));
     if (kind == Body::Wav) {
@@ -221,6 +226,7 @@ int talk(Body kind, const uint8_t* body, size_t len) {
       ans.remember = urlDecode(http.header("X-Rory-Remember"));
       ans.forget = urlDecode(http.header("X-Rory-Forget"));
       ans.quiet = http.header("X-Rory-Quiet") == "1";
+      ans.story = http.header("X-Rory-Story") == "1";
       Voice::setQuiet(ans.quiet);
       if (kind == Body::Wav) ans.heard = urlDecode(http.header("X-Rory-Heard"));
       String h = http.header("X-Rory-History");
@@ -444,6 +450,8 @@ bool ask(const uint8_t* wav, size_t len) {
 State state() { return st; }
 
 void markSpeechEnd(uint32_t ms) { tSpeechEnd = ms; }
+
+void forgetChat() { forgetReq = true; }
 
 void reset() {
   if (st == State::Done || st == State::Failed) st = State::Idle;

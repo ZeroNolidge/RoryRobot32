@@ -36,7 +36,9 @@ struct Answer {
   String remember;
   bool reading = false;  // read mode: he asked her to read his book
   String forget;         // memories the grown-ups asked her to delete
-  bool quiet = false;    // bedtime quiet hours: soft voice  // something new she learned about him (saved by the brain)
+  bool quiet = false;    // bedtime quiet hours: soft voice
+  bool story = false;    // story time: a long part, which a tap on her face stops
 };
 const Answer& answer();  // valid from Speaking onward
+void forgetChat();       // start the next question fresh (e.g. he stopped a story)
 }  // namespace Net

@@ -134,6 +134,53 @@ describe("POST /talk", () => {
     expect(JSON.stringify(claudeBodies[1].body.messages)).toContain("[secret: Tails]");
   });
 
+  it("tells a long story in parts and keeps her place in the history", async () => {
+    installFakeApis();
+    const part = "Once upon a time, a little blue hedgehog zoomed through the jungle. ".repeat(12);
+    claudeText = `[excited] ${part}Should he jump over the log, or swim across the river? [story: Hedgehog's jungle trip, he reached a river, part 1]`;
+    const talk = (body: string, history?: string) => worker.fetch(new Request("https://rory.example/talk", {
+      method: "POST", body, headers: { Authorization: "Bearer robot-password", "Content-Type": "text/plain", ...(history ? { "X-Rory-History": history } : {}) },
+    }), env);
+    const res = await talk("tell me a story about a hedgehog");
+    expect(res.headers.get("X-Rory-Story")).toBe("1");
+    const said = decodeURIComponent(res.headers.get("X-Rory-Say")!);
+    expect(said.length).toBeGreaterThan(400);  // longer than a chat reply
+    expect(said).not.toContain("[story");
+    expect(JSON.stringify(claudeBodies[0].body.messages)).toContain("Story time!");
+    // his answer to her question carries on the story...
+    claudeText = "[happy] He jumped! The end! Did you like it?";
+    const res2 = await talk("jump!", res.headers.get("X-Rory-History")!);
+    expect(JSON.stringify(claudeBodies[1].body.messages)).toContain("Story time!");
+    expect(JSON.stringify(claudeBodies[1].body.messages)).toContain("[story: Hedgehog's jungle trip");
+    // ...and after "The end" it's a normal chat again
+    await talk("yes!", res2.headers.get("X-Rory-History")!);
+    expect(JSON.stringify(claudeBodies[2].body.messages.at(-1))).not.toContain("Story time!");
+  });
+
+  it("tells a story (no photo) when he says read me a story", async () => {
+    installFakeApis();
+    claudeText = "[happy] Once upon a time... Shall I keep going? [story: Peter Rabbit, part 1]";
+    const res = await worker.fetch(new Request("https://rory.example/talk", {
+      method: "POST", body: "read me a story", headers: { Authorization: "Bearer robot-password", "Content-Type": "text/plain", "X-Rory-Can-Look": "1" },
+    }), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Rory-Story")).toBe("1");
+  });
+
+  it("stops the story when he says stop", async () => {
+    installFakeApis();
+    claudeText = "[happy] Once upon a time... Shall I keep going? [story: Three Little Pigs, the first pig built a straw house, part 1]";
+    const res = await worker.fetch(new Request("https://rory.example/talk", {
+      method: "POST", body: "tell me a story", headers: { Authorization: "Bearer robot-password", "Content-Type": "text/plain" },
+    }), env);
+    claudeText = "[happy] Okay! What shall we do now?";
+    const res2 = await worker.fetch(new Request("https://rory.example/talk", {
+      method: "POST", body: "stop, let's play a game", headers: { Authorization: "Bearer robot-password", "Content-Type": "text/plain", "X-Rory-History": res.headers.get("X-Rory-History")! },
+    }), env);
+    expect(res2.headers.get("X-Rory-Story")).toBeNull();
+    expect(JSON.stringify(claudeBodies[1].body.messages.at(-1))).not.toContain("Story time!");
+  });
+
   it("sends her memories to Claude and passes new ones back to the robot", async () => {
     installFakeApis();
     claudeText = "[excited] A dog named Biscuit! Is he fluffy? [remember: He has a dog named Biscuit.]";

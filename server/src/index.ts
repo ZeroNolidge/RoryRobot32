@@ -14,7 +14,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { appendLog, applyForget, defaultSettings, handlePortal, isQuiet, loadForget, loadSettings, saveLearned, stillRemembered, type PortalEnv } from "./portal";
 import { robotForToken, robots, type Robot } from "./robots";
-import { askRory, BUILTIN_GAMES, LINES, type Look, type Reply, wantsLook, wantsRead } from "./rory";
+import { askRory, BUILTIN_GAMES, LINES, type Look, type Reply, storyGoingOn, storyTurnText, wantsLook, wantsRead, wantsStory, wantsStoryStop } from "./rory";
 import { heardNothing, transcribe } from "./stt";
 import { bearer, packHistory, safeEqual, signSpeakUrl, unpackHistory, verifySpeakUrl } from "./util";
 import { PCM_RATE, speak } from "./voice";
@@ -55,6 +55,7 @@ interface Answer {
   claudeMs: number;
   forget: string[]; // learned lines the grown-ups want her to delete from her SD card
   quiet: boolean; // bedtime quiet hours
+  story: boolean; // story time (longer replies)
 }
 
 /**
@@ -104,7 +105,8 @@ async function think(req: Request, env: Env, robot: Robot, canLook = false, ctx?
   }
   const tHeard = Date.now();
 
-  const reading = wantsRead(heard);
+  // "read me a story" (no book) is story time; "read this story" / "read my book" is read mode
+  const reading = wantsRead(heard) && !(wantsStory(heard) && !/\b(book|page|this|that|it)\b/i.test(heard));
   if (canLook && !look.photo && !look.eyesOff && (reading || wantsLook(heard))) {
     // "read" asks the robot for a sharper photo, so small print is readable
     console.log(JSON.stringify({ event: reading ? "read" : "look", sttMs: tHeard - started }));
@@ -114,6 +116,8 @@ async function think(req: Request, env: Env, robot: Robot, canLook = false, ctx?
     });
   }
   if (look.photo && reading) look.read = true;
+  // story time: asked for a story, or answering her in the middle of one
+  const story = !look.photo && !heardNothing(heard) && (wantsStory(heard) || (storyGoingOn(history) && !wantsStoryStop(heard)));
 
   // 2. what does Rory say back?
   const forget = await loadForget(env.PORTAL, robot.id);
@@ -129,7 +133,7 @@ async function think(req: Request, env: Env, robot: Robot, canLook = false, ctx?
   } else {
     try {
       const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
-      reply = await askRory(client, env.RORY_MODEL || DEFAULT_MODEL, heard, history, parent.friends || (robot.id === "main" ? env.RORY_FRIENDS : undefined), look, memory, parent, quiet);
+      reply = await askRory(client, env.RORY_MODEL || DEFAULT_MODEL, heard, history, parent.friends || (robot.id === "main" ? env.RORY_FRIENDS : undefined), look, memory, parent, quiet, story);
     } catch (err) {
       if (err instanceof Anthropic.RateLimitError) console.error("Claude rate limited");
       else if (err instanceof Anthropic.APIError) console.error(`Claude API error ${err.status}: ${err.message}`);
@@ -139,14 +143,14 @@ async function think(req: Request, env: Env, robot: Robot, canLook = false, ctx?
   }
   const tReply = Date.now();
 
-  const newHistory = reply === LINES.didntHear || reply.refused ? history : [...history, { q: heard, a: reply.secret ? `${reply.say} [secret: ${reply.secret}]` : reply.say }];
+  const newHistory = reply === LINES.didntHear || reply.refused ? history : [...history, { q: heard, a: storyTurnText(reply) }];
   if (parent.keepLog && heard && reply !== LINES.didntHear) {
     const logging = appendLog(env.PORTAL, { at: new Date().toISOString(), q: heard, a: reply.say, looked: !!look.photo }, robot.id).catch(() => {});
     if (ctx) ctx.waitUntil(logging);
   }
   return {
     heard, reply, history: packHistory(newHistory), sttMs: tHeard - started, claudeMs: tReply - tHeard,
-    forget: stillRemembered(rawMemory, forget), quiet,
+    forget: stillRemembered(rawMemory, forget), quiet, story,
   };
 }
 
@@ -191,6 +195,7 @@ async function handleTalk(req: Request, env: Env, robot: Robot, ctx?: ExecutionC
   if (a.reply.remember) headers["X-Rory-Remember"] = encodeURIComponent(a.reply.remember);
   if (a.forget.length) headers["X-Rory-Forget"] = encodeURIComponent(a.forget.join("\n"));
   if (a.quiet) headers["X-Rory-Quiet"] = "1";
+  if (a.story) headers["X-Rory-Story"] = "1";  // a long part: a tap on her face stops it
   if (!res.ok || !res.body) {
     console.error(`speech failed: ${res.status}`);
     return new Response("speech failed", { status: 502, headers });

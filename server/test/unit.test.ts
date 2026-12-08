@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildMessages, buildSystemPrompt, cleanForSpeech, friendsNote, memoryNote, parseReply, safeMemory, SYSTEM_PROMPT, wantsLook, wantsRead } from "../src/rory";
+import { buildMessages, buildSystemPrompt, cleanForSpeech, storyGoingOn, storyTurnText, wantsStory, friendsNote, memoryNote, parseReply, safeMemory, SYSTEM_PROMPT, wantsLook, wantsRead } from "../src/rory";
 import { heardNothing, sttPrompt } from "../src/stt";
 import { b64urlDecode, b64urlEncode, packHistory, signSpeakUrl, unpackHistory, verifySpeakUrl } from "../src/util";
 import { fallbackSpeechBody, mainSpeechBody, speak, TTS_INSTRUCTIONS } from "../src/voice";
@@ -188,6 +188,23 @@ describe("persona template", () => {
     expect(p).toContain("flies by spinning his tails"); // that's Tails, not the child
     expect(p).not.toMatch(/\{(he|him|his|He|His|child|age)\}/);
   });
+  it("knows when he wants a story", () => {
+    expect(wantsStory("tell me a story")).toBe(true);
+    expect(wantsStory("a story about Sonic and a Titanoboa")).toBe(true);
+    expect(wantsStory("can you tell me a fairy tale")).toBe(true);
+    expect(wantsStory("read my storybook")).toBe(false);
+    expect(wantsStory("what color is the sky")).toBe(false);
+  });
+
+  it("keeps her place in a story at the front of the history turn", () => {
+    const say = "word ".repeat(200).trim();
+    const a = storyTurnText({ face: "happy", say, story: "Pigs, straw house, part 1" });
+    expect(a.startsWith("[story: Pigs, straw house, part 1]")).toBe(true);
+    expect(storyGoingOn([{ q: "story", a: a.slice(0, 500) }])).toBe(true);
+    expect(storyGoingOn([{ q: "hi", a: "Hello!" }])).toBe(false);
+    expect(parseReply("[happy] Once upon a time. [story: Pigs, part 1]").story).toBe("Pigs, part 1");
+  });
+
   it("answers who-would-win questions as a friendly, educational matchup", () => {
     const p = buildSystemPrompt({ pronoun: "she", age: 4 });
     expect(p).toContain("Who would win?");

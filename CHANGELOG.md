@@ -22,6 +22,24 @@ shows no number, she has v1.7 or older.
   and the Titanoboa games are now built-in games you switch on or off there
   (they stay on for Nathan's Rory).
 
+## v1.21 (Dec 8, 2026): Server + Upload
+- **Story time in Rory's own voice:** say "tell me a story", "a story about
+  Sonic and a Titanoboa" or "read me a story". She tells it in parts of about
+  a minute each:
+  - **Made-up stories** star whatever he asks for (or things he loves): a
+    gentle adventure with a happy ending. Each part ends with an easy choice
+    ("Should Sonic jump over the log, or swim across?") and his answer goes
+    into the story. About three or four parts, then "The end!"
+  - **Classic stories** (ask for "a real story" or one by name): old tales that
+    are free for everyone, like The Three Little Pigs, Goldilocks, The
+    Gingerbread Man, The Tortoise and the Hare or Peter Rabbit, retold in her
+    own simple words, with "Shall I keep going?" between parts.
+  - At bedtime quiet hours, stories are calm and sleepy and end with goodnight.
+  - **Stopping:** say "stop" or "that's enough", or (after the Upload) **tap her
+    face** while she's telling it.
+- "Read me a story" without a book is now story time. "Read this" or "read my
+  book" still reads the book you hold up.
+
 ## Server update (Dec 8, 2026): Server only
 - **"Who would win?"** Rory now answers matchups like Godzilla vs Sonic
   instead of changing the subject: she compares a real thing or two about each

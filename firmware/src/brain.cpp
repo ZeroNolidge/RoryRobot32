@@ -272,6 +272,15 @@ void Brain::handle(const Event& e, uint32_t now) {
   switch (e.type) {
     case Ev::Tap: {
       if (mode_ == Mode::Listening || mode_ == Mode::Thinking) break;
+      // Story time: a tap on her face stops the story (and she doesn't wait for an answer).
+      if (Net::state() == Net::State::Speaking && Net::answer().story) {
+        Serial.println("[brain] tap - story stopped");
+        listenNext_ = false;
+        Voice::stop();
+        Net::forgetChat();
+        react({Expr::Happy, nullptr, nullptr, 800}, now);
+        break;
+      }
 #if TAP_TO_TALK
       // Tap to talk: one tap on her face, she says "Yes?" and listens until he
       // pauses - no need to keep a finger on her. (Offline she just boops.)
