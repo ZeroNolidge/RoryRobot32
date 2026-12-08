@@ -22,6 +22,14 @@ shows no number, she has v1.7 or older.
   and the Titanoboa games are now built-in games you switch on or off there
   (they stay on for Nathan's Rory).
 
+## Server update (Dec 8, 2026): Server only
+- **"Who would win?"** Rory now answers matchups like Godzilla vs Sonic
+  instead of changing the subject: she compares a real thing or two about each
+  (strong, tough, fast, brave...), picks a likely winner, says something kind
+  about the other one, and asks who he thinks would win. It stays like a
+  sports match: pretend, with nobody really getting hurt. Real violence and
+  weapons are still for grown-ups.
+
 ## 3D models update (Nov 29, 2026, later): "drawer" head joint (head v5)
 - The head now **slides on from the back like a drawer**: two L-shaped runners
   under the back of the head hook under ledges inside the top of the body's

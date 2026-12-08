@@ -188,6 +188,13 @@ describe("persona template", () => {
     expect(p).toContain("flies by spinning his tails"); // that's Tails, not the child
     expect(p).not.toMatch(/\{(he|him|his|He|His|child|age)\}/);
   });
+  it("answers who-would-win questions as a friendly, educational matchup", () => {
+    const p = buildSystemPrompt({ pronoun: "she", age: 4 });
+    expect(p).toContain("Who would win?");
+    expect(p).toContain("only pretend");
+    expect(p).toContain("real violence");
+  });
+
   it("leaves built-in games out unless switched on", () => {
     expect(buildSystemPrompt({})).not.toContain("Titanoboa");
     expect(buildSystemPrompt({ builtins: ["titanoboa"] })).toContain("Titanoboa");
