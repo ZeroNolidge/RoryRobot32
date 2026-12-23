@@ -19,6 +19,8 @@ import os
 import re
 import shutil
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +45,20 @@ token = {token}
 """
 
 
+def server_address(url: str) -> str:
+    """Just https://name.workers.dev - drops a pasted /parent or anything else after it."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if "://" not in url:
+        url = "https://" + url
+    p = urllib.parse.urlsplit(url)
+    clean = f"{p.scheme}://{p.netloc}"
+    if p.path.strip("/"):
+        print(f"(Using the server address {clean} - the /{p.path.strip('/')} part isn't needed.)")
+    return clean
+
+
 def write_config(args) -> None:
     path = os.path.join(args.card, "rory", "config.txt")
     given = any([args.wifi_name, args.wifi_password, args.server, args.token])
@@ -52,7 +68,7 @@ def write_config(args) -> None:
     with open(path, "w", encoding="utf-8") as f:
         f.write(CONFIG_TEMPLATE.format(
             wifi_name=args.wifi_name or "", wifi_password=args.wifi_password or "",
-            server=(args.server or "").rstrip("/"), token=args.token or ""))
+            server=server_address(args.server), token=args.token or ""))
     print(f"Settings written to {path}" + ("" if given else " (empty - fill it in to connect Rory)"))
 
 
@@ -141,6 +157,14 @@ def make_clips(card: str, server: str, token: str, moment: str, lines: list) -> 
                 f.write(r.read())
             made += 1
             print(f"  {moment:10s} {line}")
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                print(f"  Stopped: the server didn't accept the token (HTTP {e.code}). Check --token matches the robot's token on the server.")
+                raise SystemExit(1)
+            if e.code == 404:
+                print(f"  Stopped: nothing at {server.rstrip('/')}/say (HTTP 404). Check --server is just https://....workers.dev")
+                raise SystemExit(1)
+            print(f"  (couldn't make \"{line}\": {e})")
         except Exception as e:  # keep going; Rory just thinks quietly without these
             print(f"  (couldn't make \"{line}\": {e})")
     return made
@@ -179,7 +203,7 @@ def main() -> int:
     print(f"Done: {total} new clips in {os.path.join(args.card, 'rory')}")
 
     cfg = read_config(args.card)
-    server = (args.server or cfg.get("server", "")).strip()
+    server = server_address(args.server or cfg.get("server", ""))
     token = (args.token or cfg.get("token", "")).strip()
     if server.startswith("https://") and token:
         make_thinking_clips(args.card, server, token)
